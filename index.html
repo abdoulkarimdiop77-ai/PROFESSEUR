@@ -910,7 +910,7 @@ body.dark .main a,body.dark .breadcrumb a{font-weight:700}
         <div style="margin-bottom:8px"><button class="btn btn-primary btn-sm" onclick="fgpImprimer()">🖨️ Imprimer la fiche</button></div>
         <div id="fgp-contenu"></div>
       </div>
-      <div class="card"><div class="card-title">📖 Historique des présences (clique sur une date pour la revoir)</div><div id="pr-historique"></div></div>
+      <div class="card"><div class="card-title">📖 Jours déjà contrôlés — touche un jour pour voir les absents, imprimer ou envoyer sur WhatsApp</div><div id="pr-historique"></div></div>
     </div>
     <!-- RAPPEL -->
     <div id="cj-rappel" class="sub-content">
@@ -953,6 +953,7 @@ body.dark .main a,body.dark .breadcrumb a{font-weight:700}
         <div id="liste-choix-manuel"></div>
         <button class="btn btn-primary" style="margin-top:8px" onclick="confirmerChoixManuel()">✓ Confirmer</button>
       </div>
+      <div class="card"><div class="card-title">📆 Fiches par jour <span style="font-weight:400;font-size:11px;color:#667">— touche un jour pour voir le tableau, l'imprimer ou l'envoyer sur WhatsApp</span></div><div id="jr-list-rappel"></div></div>
       <div class="card">
         <div class="card-title">📋 Historique des rappels</div>
         <div id="historique-rappels"><div class="empty">Aucun rappel</div></div>
@@ -967,7 +968,8 @@ body.dark .main a,body.dark .breadcrumb a{font-weight:700}
         </div>
       </div>
       <div id="sanc-alertes"></div>
-      <div class="card" id="sanc-print-card">
+      <div class="card"><div class="card-title">📆 Fiches par jour <span style="font-weight:400;font-size:11px;color:#667">— touche un jour pour voir le tableau, l'imprimer ou l'envoyer sur WhatsApp</span></div><div id="jr-list-sanctions"></div></div>
+            <div class="card" id="sanc-print-card">
         <div class="card-title">🖨️ Imprimer une fiche de sanctions</div>
         <div style="font-size:11px;color:#667;margin-bottom:8px">Fiche des élèves n'ayant pas rappelé la leçon : pour aujourd'hui ou pour plusieurs jours passés.</div>
         <div class="form-group"><label>Quelle liste ?</label>
@@ -1058,6 +1060,7 @@ body.dark .main a,body.dark .breadcrumb a{font-weight:700}
         <button class="btn btn-primary btn-sm" onclick="ajouterBonus()">+ Ajouter</button>
       </div>
       <div class="card"><div class="card-title">🗓️ Utiliser les bonus, mois par mois</div><div style="font-size:11px;color:#667;margin-bottom:7px">Touche un mois pour <b>désactiver</b> les bonus de ce mois (ils ne comptent plus dans la note orale, mais restent enregistrés). Touche-le encore pour les réactiver.</div><div id="bonus-mois-liste" style="display:flex;flex-wrap:wrap;gap:6px"></div></div>
+      <div class="card"><div class="card-title">📆 Fiches par jour <span style="font-weight:400;font-size:11px;color:#667">— touche un jour pour voir le tableau, l'imprimer ou l'envoyer sur WhatsApp</span></div><div id="jr-list-bonus"></div></div>
       <div class="card"><div class="card-title">⭐ Classement des bonus</div><div id="liste-bonus"><div class="empty">Aucun bonus</div></div></div>
     </div>
   </div>
@@ -1873,6 +1876,20 @@ with check (bucket_id = 'ressources' and (storage.foldername(name))[1] = auth.ui
 
 <!-- MENU -->
 <div id="menu-backdrop" onclick="fermerMenu()"></div>
+
+<div class="modal-overlay" id="modal-jour">
+  <div class="modal" style="max-width:780px">
+    <div class="modal-header"><h2 id="jr-titre">Fiche du jour</h2><button class="modal-close" onclick="closeModal('modal-jour')">✕</button></div>
+    <div id="jr-sous" style="font-size:12px;color:#556;margin-bottom:8px"></div>
+    <div id="jr-opts"></div>
+    <div id="jr-corps"></div>
+    <div id="jr-actions" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+      <button class="btn btn-primary" onclick="jrImprimer()">🖨️ Imprimer cette fiche</button>
+      <button class="btn" style="background:#E1F5EE;color:#085041;border-color:#9FE1CB" onclick="jrWhatsApp()">💬 Envoyer par WhatsApp</button>
+      <button class="btn" id="jr-modifier" onclick="jrModifier()">✏️ Modifier ce jour</button>
+    </div>
+  </div>
+</div>
 
 <!-- ABONNEMENT -->
 <div id="abo-overlay" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(15,40,35,.92);overflow:auto;padding:16px">
@@ -3175,6 +3192,149 @@ function basculerPlusClasse(){
   b.setAttribute('aria-expanded',ouvert?'true':'false');
   document.getElementById('cl-plus-fl').textContent=ouvert?'▴':'▾';
 }
+// ===== FICHES PAR JOUR : présences, rappels, bonus, sanctions (liste des jours → tableau → imprimer / WhatsApp) =====
+let jrType=null,jrIso=null,jrTous=false;
+function jrIsoDe(d){
+  if(!d)return '';
+  d=String(d).trim();
+  if(/^\d{4}-\d{2}-\d{2}$/.test(d))return d;
+  const m=d.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  return m?m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0'):'';
+}
+function jrEleves(){return cache.eleves.filter(e=>e.classe_id===currentCahierClasseId);}
+function jrNum(id){const i=jrEleves().findIndex(e=>e.id===id);return i<0?'':i+1;}
+function jrEleveObj(id){return cache.eleves.find(e=>e.id===id);}
+const JR_TITRES={presences:'Absences et retards',rappel:'Rappels de cours',sanctions:'Sanctions',bonus:'Bonus'};
+// Liste des jours qui ont des données : [{iso, resume}]
+function jrJours(type){
+  const cid=currentCahierClasseId,par={};
+  if(type==='presences'){
+    prListe().forEach(r=>{const p=r.p||{};const v=Object.values(p);par[r.date]={a:v.filter(x=>x==='A').length,r:v.filter(x=>x==='R').length,p:v.filter(x=>x==='P').length};});
+    return Object.keys(par).map(d=>({iso:d,chips:[['✗ '+par[d].a+' absent(s)',par[d].a?'#FCEBEB':'#f0f0eb',par[d].a?'#791F1F':'#777'],['⏱ '+par[d].r+' retard(s)',par[d].r?'#FFF3DC':'#f0f0eb',par[d].r?'#8a5a00':'#777'],['✓ '+par[d].p,'#E1F5EE','#085041']]}));
+  }
+  if(type==='sanctions'){
+    getExtra('sanctions',cid).forEach(s=>{const d=jrIsoDe(s.date);if(!d)return;const o=par[d]=par[d]||{n:0,pts:0};o.n++;o.pts+=parseFloat(s.points)||0;});
+    return Object.keys(par).map(d=>({iso:d,chips:[[par[d].n+' sanction(s)','#FCEBEB','#791F1F']].concat(par[d].pts?[['−'+fmtPts(par[d].pts)+' pt','#FFF3DC','#8a5a00']]:[])}));
+  }
+  if(type==='bonus'){
+    getExtra('bonus',cid).forEach(b=>{if(b.off)return;const d=jrIsoDe(b.date);if(!d)return;const o=par[d]=par[d]||{n:0,pts:0};o.n++;o.pts+=parseFloat(b.points)||0;});
+    return Object.keys(par).map(d=>({iso:d,chips:[[par[d].n+' bonus','#E1F5EE','#085041'],['+'+fmtPts(par[d].pts)+' pt','#E6F1FB','#0C447C']]}));
+  }
+  if(type==='rappel'){
+    getExtra('rappels',cid).forEach(r=>{const d=jrIsoDe(r.date);if(!d)return;const o=par[d]=par[d]||{b:0,s:0,n:0,l:new Set()};o.l.add(r.lecon);(r.eleves||[]).forEach(e=>{if(e.statut==='bon')o.b++;else if(e.statut==='sanction')o.s++;else if(e.statut==='note')o.n++;});});
+    return Object.keys(par).map(d=>({iso:d,chips:[['✓ '+par[d].b+' · ✗ '+par[d].s+(par[d].n?' · '+par[d].n+' note(s)':''),'#E6F1FB','#0C447C'],[par[d].l.size+' leçon(s)','#f0f0eb','#555']]}));
+  }
+  return [];
+}
+function jrRenderListe(type){
+  const el=document.getElementById('jr-list-'+type);if(!el)return;
+  const l=jrJours(type).sort((a,b)=>a.iso<b.iso?1:-1);
+  if(!l.length){el.innerHTML='<div class="empty">Aucun jour enregistré pour le moment</div>';return;}
+  el.innerHTML='<div style="max-height:300px;overflow:auto">'+l.map(j=>`<div class="seance-card" style="cursor:pointer;margin-bottom:6px" onclick="jrOuvrir('${type}','${j.iso}')"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><strong style="color:#0B4FBF">${fmtDateFr(j.iso)}</strong><span style="display:flex;gap:5px;align-items:center;flex-wrap:wrap">${j.chips.map(c=>`<span style="background:${c[1]};color:${c[2]};padding:2px 8px;border-radius:20px;font-size:10.5px">${resEsc(c[0])}</span>`).join('')}<span style="color:#0B4FBF;font-size:12px">Voir ›</span></span></div></div>`).join('')+'</div>';
+}
+function jrRenderTous(){['presences','rappel','sanctions','bonus'].forEach(jrRenderListe);}
+// Données du tableau d'un jour
+function jrDonnees(type,iso){
+  const cid=currentCahierClasseId,mat=matVisible();
+  const heads=['N°','Prénom & Nom'].concat(mat?['Matricule']:[]);
+  const nomMat=(id,nom)=>{const e=jrEleveObj(id);return [jrNum(id),nom||(e?e.nom:'—')].concat(mat?[e?e.matricule||'':'']:[]);};
+  const sous=fmtDateFr(iso);
+  let titre,hx=[],rows=[],resume='',wa=[],vide='Rien pour ce jour';
+  if(type==='presences'){
+    titre='FICHE DES ABSENCES ET RETARDS';
+    const rec=prListe().find(r=>r.date===iso)||{p:{},m:{}};
+    const els=jrEleves();
+    const st=id=>(rec.p&&rec.p[id])||'P';
+    const n={P:0,R:0,A:0};els.forEach(e=>n[st(e.id)]++);
+    resume='Présents : '+n.P+' · Retards : '+n.R+' · Absents : '+n.A;
+    hx=['Statut','Motif / précisions'];
+    els.forEach(e=>{
+      const v=st(e.id);if(v==='P'&&!jrTous)return;
+      const m=(rec.m&&rec.m[e.id])||{};
+      const lib=v==='A'?'Absent(e)':v==='R'?'Retard'+(m.min?' ('+m.min+' min)':''):'Présent(e)';
+      rows.push(nomMat(e.id,e.nom).concat([lib,m.motif||'']));
+      if(v!=='P')wa.push((v==='A'?'❌ ':'⏱ ')+e.nom+(v==='R'&&m.min?' ('+m.min+' min)':'')+(m.motif?' — '+m.motif:''));
+    });
+    rows=rows.sort((a,b)=>0);
+    vide=jrTous?'Aucun élève':'🎉 Aucun absent ni retard ce jour-là';
+  }else if(type==='sanctions'){
+    titre='FICHE DES SANCTIONS';
+    const l=getExtra('sanctions',cid).filter(s=>jrIsoDe(s.date)===iso).sort((a,b)=>cmpFr(a.nom,b.nom));
+    hx=['Motif','Précisions','Points retirés'];
+    let tot=0;
+    l.forEach(s=>{const p=parseFloat(s.points)||0;tot+=p;rows.push(nomMat(s.eleveId,s.nom).concat([s.motif||'',s.detail||'',p?'−'+fmtPts(p):'']));wa.push('⚠️ '+s.nom+' — '+(s.motif||'')+(s.detail?' ('+s.detail+')':'')+(p?' : −'+fmtPts(p)+' pt':''));});
+    resume=l.length+' sanction(s)'+(tot?' · '+fmtPts(tot)+' point(s) retiré(s) au total':'');
+    vide='Aucune sanction ce jour-là';
+  }else if(type==='bonus'){
+    titre='FICHE DES BONUS';
+    const l=getExtra('bonus',cid).filter(b=>!b.off&&jrIsoDe(b.date)===iso).sort((a,b)=>cmpFr(a.nom,b.nom));
+    hx=['Motif','Mois','Points'];
+    let tot=0;
+    l.forEach(b=>{const p=parseFloat(b.points)||0;tot+=p;rows.push(nomMat(b.eleveId,b.nom).concat([b.motif||'',MOIS[parseInt(b.moisIdx)||0]||'','+'+fmtPts(p)]));wa.push('⭐ '+b.nom+' : +'+fmtPts(p)+' pt'+(b.motif?' — '+b.motif:''));});
+    resume=l.length+' bonus · '+fmtPts(tot)+' point(s) au total';
+    vide='Aucun bonus ce jour-là';
+  }else if(type==='rappel'){
+    titre='FICHE DES RAPPELS DE COURS';
+    const l=getExtra('rappels',cid).filter(r=>jrIsoDe(r.date)===iso);
+    hx=['Leçon','Résultat','Points'];
+    let b=0,s=0,nn=0;
+    l.forEach(r=>{
+      (r.eleves||[]).slice().sort((x,y)=>cmpFr(x.nom,y.nom)).forEach(e=>{
+        if(e.statut==='pending')return;
+        let res='',pts='';
+        if(e.statut==='bon'){b++;res='A rappelé';pts=e.bonus?'+'+fmtPts(e.bonus):'';}
+        else if(e.statut==='sanction'){s++;res="N'a pas rappelé";pts=e.retrait?'−'+fmtPts(e.retrait):'';}
+        else if(e.statut==='note'){nn++;res='Note orale';pts=fmtPts(e.note)+' / '+NB();}
+        rows.push(nomMat(e.eleveId,e.nom).concat([r.lecon||'',res,pts]));
+        wa.push((e.statut==='bon'?'✅ ':e.statut==='sanction'?'❌ ':'📝 ')+e.nom+' — '+res+(pts?' ('+pts+')':'')+(r.lecon?' · '+r.lecon:''));
+      });
+    });
+    resume='A rappelé : '+b+" · N'a pas rappelé : "+s+(nn?' · Notes orales : '+nn:'');
+    vide='Aucun rappel ce jour-là';
+  }
+  return{titre,sous,heads:heads.concat(hx),rows,resume,wa,vide,type,iso};
+}
+function jrTableHtml(d,imp){
+  if(!d.rows.length)return '<div class="empty">'+d.vide+'</div>';
+  if(imp)return '<table><thead><tr>'+d.heads.map((h,i)=>'<th'+(i===0?' class="c" style="width:26px"':'')+'>'+resEsc(h)+'</th>').join('')+'</tr></thead><tbody>'+d.rows.map((r,k)=>'<tr>'+r.map((c,i)=>'<td'+(i===0?' class="c"':'')+'>'+(i===1?'<b>'+resEsc(c)+'</b>':resEsc(c))+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+  return '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="background:#f4f4f0;text-align:left">'+d.heads.map(h=>'<th style="padding:7px 6px;white-space:nowrap">'+resEsc(h)+'</th>').join('')+'</tr></thead><tbody>'+d.rows.map(r=>'<tr style="border-bottom:1px solid #eee">'+r.map((c,i)=>'<td style="padding:7px 6px;'+(i===1?'font-weight:700;':'')+(i===0?'color:#999;':'')+'">'+resEsc(c)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+}
+function jrOuvrir(type,iso){
+  jrType=type;jrIso=iso;jrTous=false;
+  jrAfficher();
+  openModal('modal-jour');
+}
+function jrAfficher(){
+  const d=jrDonnees(jrType,jrIso);
+  const cl=cache.classes.find(x=>x.id===currentCahierClasseId);
+  document.getElementById('jr-titre').textContent=JR_TITRES[jrType]+' — '+d.sous;
+  document.getElementById('jr-sous').textContent=(cl?cl.nom+' · ':'')+d.resume;
+  const o=document.getElementById('jr-opts');
+  o.innerHTML=jrType==='presences'?`<label style="font-size:12px;display:flex;gap:6px;align-items:center;margin-bottom:8px"><input type="checkbox" style="width:auto" ${jrTous?'checked':''} onchange="jrTous=this.checked;jrAfficher()"> Afficher aussi les élèves présents</label>`:'';
+  document.getElementById('jr-corps').innerHTML=jrTableHtml(d,false);
+  document.getElementById('jr-modifier').style.display=jrType==='presences'?'':'none';
+  document.getElementById('jr-actions').style.display=d.rows.length?'flex':'none';
+}
+function jrImprimer(){
+  const d=jrDonnees(jrType,jrIso);
+  if(!d.rows.length)return toast('Rien à imprimer pour ce jour',3500);
+  const corps=enteteFiche(d.titre,d.sous)+'<div style="margin:6px 0;font-size:11px">'+resEsc(d.resume)+'</div>'+jrTableHtml(d,true)+SIG;
+  imprimerDoc(JR_TITRES[jrType]+' '+fmtIsoFr(jrIso),corps,d.heads.length>6);
+}
+function jrWhatsApp(){
+  const d=jrDonnees(jrType,jrIso);
+  if(!d.rows.length)return toast('Rien à envoyer pour ce jour',3500);
+  const cl=cache.classes.find(x=>x.id===currentCahierClasseId),ec=cl?cache.ecoles.find(x=>x.id===cl.ecole_id):null;
+  const txt='*'+d.titre+'*\n'+(ec?ec.nom+' · ':'')+(cl?'Classe '+cl.nom:'')+'\n'+d.sous+'\n'+d.resume+'\n\n'+(d.wa.length?d.wa.join('\n'):d.rows.map(r=>r[1]).join('\n'))+'\n\n_Envoyé depuis KOTO — Cahier du Professeur_';
+  window.open('https://wa.me/?text='+encodeURIComponent(txt),'_blank');
+}
+function jrModifier(){
+  if(jrType!=='presences')return;
+  closeModal('modal-jour');
+  showCahierTab('cj-presences');
+  prVoirDate(jrIso);
+}
+
 function majHintImport(){const e=document.getElementById('import-mat-hint');if(!e||!currentClasse)return;const m=matMode(currentClasse.id);e.textContent=m==='manuel'?'Mode « matricules de l\'école » : la colonne Matricule est obligatoire (les lignes sans matricule sont ignorées).':m==='auto'?'Mode « matricules automatiques » : la colonne Matricule est ignorée, KOTO crée les matricules.':'Cette classe fonctionne sans matricule : la colonne Matricule est ignorée.';}
 function telechargerModeleEleves(){
   const ws=XLSX.utils.aoa_to_sheet([['N°','Prénom','Nom','Matricule (facultatif)'],[1,'Mamadou','Diallo',''],[2,'Aissatou','Barry','']]);
@@ -3684,6 +3844,7 @@ function ouvrirCahier(){
   openModal('modal-cahier');
 }
 function showCahierTab(id){
+  try{jrRenderTous();}catch(e){}
   ['cj-seances','cj-presences','cj-rappel','cj-sanctions','cj-bonus','cj-progression'].forEach((t,i)=>{
     document.getElementById(t).classList.toggle('active',t===id);
     document.querySelectorAll('#modal-cahier .sub-tab')[i].classList.toggle('active',t===id);
@@ -4081,6 +4242,7 @@ async function sauvegarderRappel(){
 }
 
 function renderHistoriqueRappels(){
+  try{jrRenderTous();}catch(e){}
   const el=document.getElementById('historique-rappels');
   const rappels=getExtra('rappels',currentCahierClasseId).slice().reverse();
   if(!rappels.length){el.innerHTML='<div class="empty">Aucun rappel</div>';return;}
@@ -4191,6 +4353,7 @@ async function validerEditBonus(){
   toast('Bonus modifié ✓ — note orale mise à jour');
 }
 function renderBonus(){
+  try{jrRenderTous();}catch(e){}
   const cid=currentCahierClasseId;
   const mm=document.getElementById('bonus-mois-liste');
   if(mm)mm.innerHTML=MOIS.map((m,k)=>{const off=bonusMoisOff(cid,k);return `<button class="btn btn-sm" style="${off?'background:#eee;color:#888;text-decoration:line-through':'background:#E1F5EE;color:#085041;border-color:#9FE1CB'}" onclick="basculerBonusMois(${k})">${off?'✕':'✓'} ${resEsc(m)}</button>`;}).join('');
@@ -6557,13 +6720,14 @@ function prRenderAlertes(){
   el.innerHTML=al.length?`<div style="background:#FCEBEB;border:1px solid #f5b8b8;border-left:4px solid #c0392b;border-radius:8px;padding:9px 12px;margin-bottom:10px;font-size:12px"><strong style="color:#791F1F">⚠️ Absences répétées (3 absences ou plus en 2 mois)</strong>${al.map(a=>`<div style="margin-top:4px"><strong>${resEsc(a.eleve.nom)}</strong> — ${a.n} absences : ${a.dates.map(d=>new Date(d+'T12:00:00').toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'})).join(', ')}</div>`).join('')}</div>`:'';
 }
 function prRenderHistorique(){
+  try{jrRenderTous();}catch(e){}
   const el=document.getElementById('pr-historique');
   const liste=prListe().sort((a,b)=>a.date<b.date?1:-1);
   const eleves=cache.eleves.filter(e=>e.classe_id===currentCahierClasseId);
   if(!liste.length){el.innerHTML='<div class="empty">Aucun contrôle de présence enregistré</div>';return;}
   el.innerHTML=liste.map(r=>{
     const abs=eleves.filter(e=>r.p[e.id]==='A'),ret=eleves.filter(e=>r.p[e.id]==='R'),pre=eleves.filter(e=>(r.p[e.id]||'P')==='P');
-    return `<div class="seance-card" style="cursor:pointer" onclick="prVoirDate('${r.date}')"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><strong style="color:#0B4FBF">${fmtDateFr(r.date)}</strong><span style="display:flex;gap:5px;align-items:center"><span style="background:#E1F5EE;color:#085041;padding:2px 7px;border-radius:20px;font-size:10px">✓ ${pre.length}</span><span style="background:#FFF3DC;color:#8a5a00;padding:2px 7px;border-radius:20px;font-size:10px">⏱ ${ret.length}</span><span style="background:#FCEBEB;color:#791F1F;padding:2px 7px;border-radius:20px;font-size:10px">✗ ${abs.length}</span><button class="btn btn-danger btn-xs" onclick="event.stopPropagation();prSupprimer('${r.date}')">✕</button></span></div>${abs.length?`<div style="font-size:11px;color:#791F1F;margin-top:4px">Absents : ${abs.map(e=>resEsc(e.nom)+(prMotifTxt(r,e.id)?' <i>('+resEsc(prMotifTxt(r,e.id))+')</i>':'')).join(', ')}</div>`:''}${ret.length?`<div style="font-size:11px;color:#8a5a00;margin-top:2px">En retard : ${ret.map(e=>resEsc(e.nom)+(prMotifTxt(r,e.id)?' <i>('+resEsc(prMotifTxt(r,e.id))+')</i>':'')).join(', ')}</div>`:''}</div>`;
+    return `<div class="seance-card" style="cursor:pointer" onclick="jrOuvrir('presences','${r.date}')"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><strong style="color:#0B4FBF">${fmtDateFr(r.date)}</strong><span style="display:flex;gap:5px;align-items:center"><span style="background:#E1F5EE;color:#085041;padding:2px 7px;border-radius:20px;font-size:10px">✓ ${pre.length}</span><span style="background:#FFF3DC;color:#8a5a00;padding:2px 7px;border-radius:20px;font-size:10px">⏱ ${ret.length}</span><span style="background:#FCEBEB;color:#791F1F;padding:2px 7px;border-radius:20px;font-size:10px">✗ ${abs.length}</span><button class="btn btn-danger btn-xs" onclick="event.stopPropagation();prSupprimer('${r.date}')">✕</button></span></div>${abs.length?`<div style="font-size:11px;color:#791F1F;margin-top:4px">Absents : ${abs.map(e=>resEsc(e.nom)+(prMotifTxt(r,e.id)?' <i>('+resEsc(prMotifTxt(r,e.id))+')</i>':'')).join(', ')}</div>`:''}${ret.length?`<div style="font-size:11px;color:#8a5a00;margin-top:2px">En retard : ${ret.map(e=>resEsc(e.nom)+(prMotifTxt(r,e.id)?' <i>('+resEsc(prMotifTxt(r,e.id))+')</i>':'')).join(', ')}</div>`:''}</div>`;
   }).join('');
 }
 function prVoirDate(d){document.getElementById('pr-date').value=d;prCharger();document.getElementById('pr-date').scrollIntoView({behavior:'smooth',block:'center'});}
@@ -6579,6 +6743,7 @@ function prJour(delta){
 
 // ===== SANCTIONS : liste filtrable =====
 function renderSanctions(){
+  try{jrRenderTous();}catch(e){}
   sancRenderAlertes();
   const el=document.getElementById('liste-sanctions');
   const toutes=getExtra('sanctions',currentCahierClasseId).map((s,i)=>({...s,idx:i}));
