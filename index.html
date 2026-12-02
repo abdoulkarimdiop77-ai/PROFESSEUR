@@ -1119,7 +1119,7 @@ body.dark .main a,body.dark .breadcrumb a{font-weight:700}
     <button data-r="p" onclick="showTab('alertes')">🔔 Alertes</button>
     <button data-r="p" onclick="showTab('messagerie')">💬 Messagerie<span id="nav-chat-badge" class="badge-notif"></span></button>
     <button data-r="p" onclick="showTab('parametres')">⚙️ Paramètres</button>
-    <button id="nav-admin" data-r="a" onclick="showTab('admin-abo')">💼 Abonnements<span id="nav-abo-badge" class="badge-notif"></span></button>
+    <button id="nav-admin" data-r="a" onclick="showTab('admin-abo')">📊 Tableau de bord<span id="nav-abo-badge" class="badge-notif"></span></button>
     <button id="nav-admin-msg" data-r="a" onclick="showTab('admin-msg')">📨 Messages<span id="nav-msg-badge" class="badge-notif"></span></button>
     <button data-r="a" onclick="showTab('parametres')">🔒 Compte</button>
     <button data-r="p" onclick="showTab('aide')">❓ Aide</button>
@@ -1369,11 +1369,38 @@ body.dark .main a,body.dark .breadcrumb a{font-weight:700}
     <div class="card"><div class="card-title">🗓️ Mes classes par jour</div><div id="semaine-liste"></div></div>
   </div>
 
-  <!-- ADMIN ABONNEMENTS -->
+  <!-- ADMIN : TABLEAU DE BORD -->
   <div id="admin-abo" class="section">
-    <div class="card"><div class="card-title">📊 Tableau de bord <button class="btn btn-sm" style="float:right" onclick="renderAdminStats()">↻ Actualiser</button></div><div id="admin-stats"><div class="empty">Chargement…</div></div></div>
-    <div class="card"><div class="card-title">💳 Paiements en attente</div><div id="admin-paiements"></div></div>
-    <div class="card"><div class="card-title">👥 Professeurs abonnés</div><div id="admin-abonnes"></div></div>
+    <div class="sub-tabs" id="adm-tabs">
+      <button class="sub-tab active" onclick="admVue('apercu')">📊 Vue d'ensemble</button>
+      <button class="sub-tab" onclick="admVue('profs')">👥 Professeurs</button>
+      <button class="sub-tab" onclick="admVue('usage')">📈 Utilisation</button>
+      <button class="sub-tab" onclick="admVue('pay')">💳 Paiements <span id="adm-pay-n" style="background:#c0392b;color:#fff;border-radius:10px;padding:0 6px;font-size:10px;display:none"></span></button>
+    </div>
+    <div id="adm-v-apercu">
+      <div class="card"><div class="card-title">📊 Vue d'ensemble <button class="btn btn-sm" style="float:right" onclick="renderAdminAbo()">↻ Actualiser</button></div><div id="admin-stats"><div class="empty">Chargement…</div></div></div>
+      <div class="card" id="adm-pay-card" style="display:none;border-left:4px solid #c0392b"><div class="card-title">⏳ Paiements à valider</div><div id="admin-paiements"></div></div>
+      <div class="card"><div class="card-title">📈 Les plus actifs aujourd'hui <button class="btn btn-sm" style="float:right" onclick="admVue('usage')">Tout voir ›</button></div><div id="adm-usage-top"><div class="empty">Chargement…</div></div></div>
+    </div>
+    <div id="adm-v-profs" style="display:none">
+      <div class="card">
+        <div class="card-title">👥 Professeurs <span id="adm-profs-nb" style="font-size:11px;color:#888;font-weight:400"></span></div>
+        <div class="rech-bar" style="position:static;margin-bottom:8px"><span class="rech-ic">🔍</span><input id="adm-profs-rech" type="search" placeholder="Nom, e-mail, ID, téléphone…" oninput="admRenderProfsListe()"></div>
+        <div id="adm-filtres" style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px"></div>
+        <div id="admin-abonnes"></div>
+      </div>
+    </div>
+    <div id="adm-v-usage" style="display:none">
+      <div class="card">
+        <div class="card-title">📈 Utilisation de l'application par professeur</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px" id="adm-per"></div>
+        <div id="adm-usage"><div class="empty">Chargement…</div></div>
+      </div>
+    </div>
+    <div id="adm-v-pay" style="display:none">
+      <div class="card"><div class="card-title">⏳ Paiements à valider</div><div id="admin-paiements2"></div></div>
+      <div class="card"><div class="card-title">🧾 Derniers paiements traités</div><div id="adm-pay-histo"></div></div>
+    </div>
   </div>
 
   <!-- BIBLIOTHÈQUE -->
@@ -1899,6 +1926,7 @@ with check (bucket_id = 'ressources' and (storage.foldername(name))[1] = auth.ui
       <button id="abo-fermer" class="modal-close" style="display:none" onclick="cacherAbo()">✕</button>
     </div>
     <p id="abo-texte" style="font-size:13px;margin:8px 0"></p>
+    <div id="abo-pay-zone">
     <div style="background:#E6EEFB;border-radius:9px;padding:11px;font-size:13px;margin-bottom:10px">
       <strong>Tarif : 20 000 GNF par mois</strong><br>
       1. Écris ci-dessous ton <strong>numéro Orange Money</strong> et le nombre de mois.<br>
@@ -1915,11 +1943,12 @@ with check (bucket_id = 'ressources' and (storage.foldername(name))[1] = auth.ui
     <div class="form-group"><label>Code de paiement reçu (6 chiffres)</label><input id="abo-ref" inputmode="numeric" maxlength="6" placeholder="••••••" autocomplete="one-time-code" style="letter-spacing:6px;font-size:18px;text-align:center"></div>
     <button class="btn btn-primary" style="width:100%" onclick="aboEnvoyerPaiement()">✅ Confirmer le paiement</button>
     <div id="abo-mes-paiements" style="font-size:12px;margin-top:10px"></div>
+    </div>
     <div style="display:flex;gap:8px;margin-top:12px">
       <button class="btn" style="flex:1" onclick="aboRefresh()">🔄 Vérifier mon accès</button>
       <button class="btn" style="flex:1" onclick="logout()">🚪 Déconnexion</button>
     </div>
-    <p style="font-size:11px;color:#888;margin-top:10px">Tes données sont conservées intactes : elles réapparaissent dès que ton abonnement est actif.</p>
+    <p id="abo-pied" style="font-size:11px;color:#888;margin-top:10px">Tes données sont conservées intactes : elles réapparaissent dès que ton abonnement est actif.</p>
   </div>
 </div>
 
@@ -2471,30 +2500,29 @@ async function renderAdminStats(){
   const{data:d,error}=await sb.rpc('admin_stats');
   if(error||!d){el.innerHTML='<div class="empty">Statistiques indisponibles'+(error?' : '+resEsc(error.message):'')+'<br><span style="font-size:11px">Lance le script admin_stats.sql dans Supabase.</span></div>';return;}
   const fmt=n=>Number(n||0).toLocaleString('fr-FR');
-  const tuile=(ic,val,lib,couleur,sous)=>`<div style="background:#fff;border:1px solid #e5e5e0;border-radius:9px;padding:10px;text-align:center"><div style="font-size:18px">${ic}</div><div style="font-size:22px;font-weight:700;color:${couleur||'#0B4FBF'}">${val}</div><div style="font-size:11px;color:#888">${lib}</div>${sous?`<div style="font-size:10px;color:#aaa">${sous}</div>`:''}</div>`;
+  const tuile=(ic,val,lib,couleur,sous,clic)=>`<div ${clic?`onclick="${clic}" `:''}style="${clic?'cursor:pointer;':''}background:#fff;border:1px solid #e5e5e0;border-radius:9px;padding:10px;text-align:center"><div style="font-size:18px">${ic}</div><div style="font-size:22px;font-weight:700;color:${couleur||'#0B4FBF'}">${val}</div><div style="font-size:11px;color:#888">${lib}</div>${sous?`<div style="font-size:10px;color:#aaa">${sous}</div>`:''}</div>`;
   const grille=t=>`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-bottom:12px">${t.join('')}</div>`;
   const titre=t=>`<div style="font-size:12px;font-weight:700;color:#555;margin:6px 0">${t}</div>`;
   const max=Math.max(1,...(d.inscriptions||[]).map(x=>x.n));
   const barres=(d.inscriptions||[]).map(x=>`<div title="${new Date(x.jour+'T12:00:00').toLocaleDateString('fr-FR')} : ${x.n} inscription(s)" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:70px"><div style="font-size:9px;color:#888">${x.n||''}</div><div style="width:70%;background:#0B4FBF;border-radius:3px 3px 0 0;height:${Math.max(2,x.n/max*50)}px;opacity:${x.n?1:.25}"></div><div style="font-size:8px;color:#aaa;margin-top:2px">${new Date(x.jour+'T12:00:00').getDate()}</div></div>`).join('');
-  el.innerHTML=titre('👥 Professeurs')+grille([
-      tuile('👥',fmt(d.profs),'Inscrits'),
-      tuile('✅',fmt(d.payants),'Abonnés payants','#1D9E75'),
-      tuile('🎁',fmt(d.essai),'En essai gratuit','#E08A00'),
-      tuile('🔒',fmt(d.bloques),'Bloqués (à relancer)','#c0392b'),
-      tuile('🆕',fmt(d.nouveaux7),'Nouveaux (7 jours)',null,fmt(d.nouveaux30)+' sur 30 jours')])+
+  el.innerHTML=grille([
+      tuile('👥',fmt(d.profs),'Professeurs inscrits',null,fmt(d.nouveaux7)+' nouveaux en 7 jours',"admVue('profs')"),
+      tuile('✅',fmt(d.payants),'Abonnés payants','#1D9E75',null,"admVue('profs');admFiltre='payant';admRenderProfsListe()"),
+      tuile('🎁',fmt(d.essai),'En essai gratuit','#E08A00',null,"admVue('profs');admFiltre='essai';admRenderProfsListe()"),
+      tuile('🔒',fmt(d.bloques),'Bloqués (à relancer)',d.bloques?'#c0392b':'#1D9E75',null,"admVue('profs');admFiltre='bloque';admRenderProfsListe()"),
+      tuile('⏳',fmt(d.pay_attente),'Paiements à valider',d.pay_attente?'#c0392b':'#1D9E75',null,"admVue('pay')"),
+      tuile('💵',fmt(d.revenus_mois)+' GNF','Encaissé ce mois','#1D9E75',fmt(d.revenus)+' GNF au total',"admVue('pay')"),
+      tuile('💡',fmt(d.sug_nonlues),'Propositions non lues',d.sug_nonlues?'#c0392b':'#0B4FBF',fmt(d.sug_total)+' reçues',"showTab('admin-msg')"),
+      tuile('📚',fmt(d.classes),'Classes créées',null,fmt(d.eleves)+' élèves · '+fmt(d.ecoles)+' écoles')])+
+    titre('📈 Inscriptions des 14 derniers jours')+`<div style="display:flex;gap:2px;align-items:flex-end;border-bottom:1px solid #eee;padding-bottom:2px;margin-bottom:10px">${barres}</div>`+
+    `<details style="margin-top:6px"><summary style="cursor:pointer;font-size:12px;font-weight:700;color:#0B4FBF">Plus de chiffres (cycles, messages, utilisation)</summary><div style="margin-top:8px">`+
     titre('🎓 Par cycle')+grille([tuile('🧒',fmt(d.primaire),'Primaire'),tuile('📘',fmt(d.secondaire),'Secondaire'),tuile('🎓',fmt(d.superieur),'Supérieur')])+
-    titre('💰 Paiements')+grille([
-      tuile('⏳',fmt(d.pay_attente),'En attente de validation',d.pay_attente?'#c0392b':'#1D9E75'),
-      tuile('🧾',fmt(d.pay_valides),'Paiements validés'),
-      tuile('💵',fmt(d.revenus)+' GNF','Total encaissé','#1D9E75'),
-      tuile('📅',fmt(d.revenus_mois)+' GNF','Ce mois-ci','#1D9E75')])+
     titre('💬 Messages et échanges')+grille([
-      tuile('💡',fmt(d.sug_nonlues),'Propositions non lues',d.sug_nonlues?'#c0392b':'#0B4FBF',fmt(d.sug_total)+' reçues au total'),
       tuile('📣',fmt(d.annonces),'Messages envoyés par toi'),
       tuile('❓',fmt(d.questions),'Questions entre profs'),
       tuile('💬',fmt(d.conversations),'Conversations',null,fmt(d.messages)+' messages')])+
-    titre('📚 Utilisation de KOTO')+grille([tuile('🏫',fmt(d.ecoles),'Écoles'),tuile('📚',fmt(d.classes),'Classes'),tuile('👥',fmt(d.eleves),'Élèves'),tuile('📋',fmt(d.devoirs),'Devoirs')])+
-    titre('📈 Inscriptions des 14 derniers jours')+`<div style="display:flex;gap:2px;align-items:flex-end;border-bottom:1px solid #eee;padding-bottom:2px">${barres}</div>`;
+    titre('📚 Utilisation de KOTO')+grille([tuile('🏫',fmt(d.ecoles),'Écoles'),tuile('📚',fmt(d.classes),'Classes'),tuile('👥',fmt(d.eleves),'Élèves'),tuile('📋',fmt(d.devoirs),'Devoirs'),tuile('🧾',fmt(d.pay_valides),'Paiements validés')])+
+    `</div></details>`;
 }
 
 // ===== BIBLIOTHÈQUE PARTAGÉE =====
@@ -6026,7 +6054,16 @@ function majBanniere(){
   el.innerHTML=`<span>${abonne?'✅ Abonné':'🎁 Essai gratuit'} · <b>${Math.max(0,jours)} jour(s)</b> restant(s) <span style="opacity:.75">(jusqu'au ${fin.toLocaleDateString('fr-FR')})</span></span><button class="btn btn-sm btn-primary" onclick="afficherAbo(false)">💳 Payer / Prolonger</button>`;
 }
 function afficherAbo(bloque){
+  const susp=!!(bloque&&aboInfo&&aboInfo.suspendu);
   const o=document.getElementById('abo-overlay');o.dataset.bloque=bloque?'1':'0';
+  document.getElementById('abo-pay-zone').style.display=susp?'none':'';
+  document.getElementById('abo-pied').style.display=susp?'none':'';
+  if(susp){
+    document.getElementById('abo-fermer').style.display='none';
+    document.getElementById('abo-titre').textContent='⏸️ Compte suspendu';
+    document.getElementById('abo-texte').textContent='Ton compte a été suspendu par l\'administrateur. Tes données sont conservées. Contacte l\'administrateur de KOTO pour le réactiver.';
+    o.style.display='block';return;
+  }
   document.getElementById('abo-fermer').style.display=bloque?'none':'';
   document.getElementById('abo-titre').textContent=bloque?'🔒 Abonnement requis':'💳 Payer mon abonnement';
   document.getElementById('abo-texte').textContent=bloque?'Ta période d\'essai ou ton abonnement est terminé. Tes données sont conservées et seront de nouveau accessibles dès le paiement.':'Tu peux payer plusieurs mois à l\'avance : ils s\'ajoutent à la fin de ton accès actuel.';
@@ -6058,21 +6095,147 @@ async function aboRefresh(){
   if(ok){await loadAllData();showTab('dashboard');cacherAbo();toast('Accès actif ✓');}
   else toast('Pas encore activé. Réessaie après validation du paiement.',4000);
 }
-async function renderAdminAbo(){
-  renderAdminStats();
-  const p=document.getElementById('admin-paiements'),a=document.getElementById('admin-abonnes');
-  const r1=await sb.from('paiements').select('*').eq('statut','en_attente').order('created_at');
-  if(!r1.error){payAttente=(r1.data||[]).length;payConnus=new Set((r1.data||[]).map(x=>x.id));majBadgesMessages();}
-  p.innerHTML=(r1.data&&r1.data.length)?r1.data.map(x=>`<div style="border:1px solid #e5e5e0;border-radius:8px;padding:9px;margin-bottom:6px;font-size:12px">
+// ===== ADMIN : tableau de bord, professeurs, utilisation =====
+let admVueCur='apercu',admPer=1,admListe=[],admFiltre='tous',admProfsOk=true;
+function fmtMin(m){m=Math.round(m||0);return m<60?m+' min':Math.floor(m/60)+' h '+String(m%60).padStart(2,'0');}
+function admVue(v){
+  admVueCur=v;
+  ['apercu','profs','usage','pay'].forEach((k,i)=>{
+    const e=document.getElementById('adm-v-'+k);if(e)e.style.display=k===v?'block':'none';
+    const b=document.querySelectorAll('#adm-tabs .sub-tab')[i];if(b)b.classList.toggle('active',k===v);
+  });
+  if(v==='profs')admRenderProfsListe();
+  if(v==='usage')admRenderUsage();
+  window.scrollTo(0,0);
+}
+function adminPayHtml(l){
+  return (l&&l.length)?l.map(x=>`<div style="border:1px solid #e5e5e0;border-radius:8px;padding:9px;margin-bottom:6px;font-size:12px">
     <strong>${resEsc(x.email)}</strong> · ${x.mois} mois · <strong>${x.montant.toLocaleString('fr-FR')} GNF</strong><br>
     Code paiement : <strong>${resEsc(x.reference)}</strong> · Compte OM : ${resEsc(x.telephone)} · ${new Date(x.created_at).toLocaleString('fr-FR')}<br>
     <button class="btn btn-sm btn-primary" style="margin-top:5px" onclick="adminValider('${x.id}')">✅ Valider</button>
     <button class="btn btn-sm btn-danger" onclick="adminRejeter('${x.id}')">Refuser</button></div>`).join(''):'<div class="empty">Aucun paiement en attente</div>';
-  const r2=await sb.rpc('admin_abonnes');
-  a.innerHTML=(r2.data&&r2.data.length)?r2.data.map(x=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid #eee;padding:6px 0;font-size:12px;flex-wrap:wrap">
-    <div><strong>${resEsc(x.nom||x.email)}</strong> ${x.actif?'<span style="color:#0B4FBF">● actif</span>':'<span style="color:#c0392b">● bloqué</span>'}<br><span style="color:#555">${resEsc(x.email)}${x.contact?' · '+resEsc(x.contact):''}${x.id_connexion?' · ID : '+resEsc(x.id_connexion):''}${x.profession?' · '+resEsc(x.profession):''}</span><br><span style="color:#888">Essai : ${aboDate(x.essai_fin)} · Payé jusqu'au : ${x.paye_jusqua?aboDate(x.paye_jusqua):'—'}</span></div>
-    <button class="btn btn-sm" onclick="adminAjouterMois('${x.user_id}')">+ mois</button></div>`).join(''):'<div class="empty">Aucun professeur</div>';
 }
+async function renderAdminAbo(){
+  renderAdminStats();
+  const r1=await sb.from('paiements').select('*').eq('statut','en_attente').order('created_at');
+  const att=r1.data||[];
+  if(!r1.error){payAttente=att.length;payConnus=new Set(att.map(x=>x.id));majBadgesMessages();}
+  const h=adminPayHtml(att);
+  document.getElementById('admin-paiements').innerHTML=h;
+  const p2=document.getElementById('admin-paiements2');if(p2)p2.innerHTML=h;
+  document.getElementById('adm-pay-card').style.display=att.length?'block':'none';
+  const bn=document.getElementById('adm-pay-n');if(bn){bn.textContent=att.length;bn.style.display=att.length?'inline-block':'none';}
+  // historique des paiements traités
+  const r3=await sb.from('paiements').select('*').neq('statut','en_attente').order('created_at',{ascending:false}).limit(30);
+  const hi=document.getElementById('adm-pay-histo');
+  if(hi)hi.innerHTML=(r3.data&&r3.data.length)?r3.data.map(x=>`<div style="display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid #eee;padding:6px 0;font-size:12px;flex-wrap:wrap"><div><strong>${resEsc(x.email)}</strong><br><span style="color:#888">${new Date(x.created_at).toLocaleDateString('fr-FR')} · code ${resEsc(x.reference)}</span></div><div style="text-align:right"><strong>${(x.montant||0).toLocaleString('fr-FR')} GNF</strong><br><span style="color:${x.statut==='valide'?'#1D9E75':'#c0392b'}">${x.statut==='valide'?'✓ validé':'✗ refusé'}</span></div></div>`).join(''):'<div class="empty">Aucun paiement traité</div>';
+  // professeurs
+  let r2=await sb.rpc('admin_profs');
+  if(r2.error){admProfsOk=false;r2=await sb.rpc('admin_abonnes');}else admProfsOk=true;
+  admListe=r2.data||[];
+  admRenderProfsListe();
+  admRenderUsageTop();
+  if(admVueCur==='usage')admRenderUsage();
+}
+function admEtat(x){
+  if(x.suspendu)return 'suspendu';
+  const now=Date.now(),pay=x.paye_jusqua&&new Date(x.paye_jusqua).getTime()>now;
+  return pay?'payant':(x.actif?'essai':'bloque');
+}
+function admRenderProfsListe(){
+  const a=document.getElementById('admin-abonnes');if(!a)return;
+  const F=[['tous','Tous'],['payant','✅ Payants'],['essai','🎁 Essai'],['bloque','🔒 Bloqués'],['suspendu','⏸️ Suspendus'],['inactif','😴 Inactifs 7 j']];
+  document.getElementById('adm-filtres').innerHTML=F.map(f=>`<button class="btn btn-sm" style="${admFiltre===f[0]?'background:#0B4FBF;color:#fff;border-color:#0B4FBF':''}" onclick="admFiltre='${f[0]}';admRenderProfsListe()">${f[1]}</button>`).join('');
+  const q=rechNorm((document.getElementById('adm-profs-rech')||{}).value||'').trim();
+  const il7=new Date(Date.now()-7*864e5).toISOString().slice(0,10);
+  let l=admListe.filter(x=>{
+    if(q){const h=rechNorm([x.nom,x.email,x.id_connexion,x.contact,x.profession].join(' '));if(!q.split(' ').every(w=>h.includes(w)))return false;}
+    if(admFiltre==='tous')return true;
+    if(admFiltre==='inactif')return admProfsOk&&(!x.derniere_activite||x.derniere_activite<il7);
+    return admEtat(x)===admFiltre;
+  });
+  document.getElementById('adm-profs-nb').textContent=l.length+' sur '+admListe.length;
+  const aide=admProfsOk?'':'<div style="background:#FFF3DC;border:1px solid #f0d49a;border-radius:8px;padding:8px 10px;font-size:12px;margin-bottom:8px">Pour suspendre un compte et voir l\'activité de chacun, lance une fois le script <b>admin_gestion.sql</b> dans Supabase.</div>';
+  a.innerHTML=aide+(l.length?l.map(x=>{
+    const et=admEtat(x),col={payant:'#1D9E75',essai:'#E08A00',bloque:'#c0392b',suspendu:'#7a5195'}[et],lib={payant:'● payant',essai:'● essai gratuit',bloque:'● bloqué',suspendu:'● suspendu'}[et];
+    const fin=x.paye_jusqua&&new Date(x.paye_jusqua)>new Date(x.essai_fin)?x.paye_jusqua:x.essai_fin;
+    const jr=Math.ceil((new Date(fin)-Date.now())/864e5);
+    return `<div style="border:1px solid #e5e5e0;border-radius:9px;padding:9px 11px;margin-bottom:7px;font-size:12px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap">
+        <div style="min-width:0"><strong style="font-size:13px">${resEsc(x.nom||x.email)}</strong> <span style="color:${col};font-weight:600">${lib}</span>${x.cycle?` <span style="color:#888">· ${resEsc(x.cycle)}</span>`:''}<br>
+          <span style="color:#555;word-break:break-all">${resEsc(x.email)}${x.contact?' · '+resEsc(x.contact):''}${x.id_connexion?' · ID : '+resEsc(x.id_connexion):''}${x.profession?' · '+resEsc(x.profession):''}</span><br>
+          <span style="color:#888">Essai jusqu'au ${aboDate(x.essai_fin)} · Payé jusqu'au : ${x.paye_jusqua?aboDate(x.paye_jusqua):'—'}${et!=='bloque'&&et!=='suspendu'?' · <b>'+Math.max(0,jr)+' j</b> restants':''}</span>
+          ${admProfsOk?`<br><span style="color:#888">Dernière activité : ${x.derniere_activite?fmtDateFr(x.derniere_activite):'jamais'} · ${fmtMin(x.minutes_30j)} sur 30 jours</span>`:''}</div>
+        <div style="display:flex;gap:5px;flex-wrap:wrap">
+          <button class="btn btn-sm" onclick="adminAjouterMois('${x.user_id}')">+ mois</button>
+          <button class="btn btn-sm btn-primary" onclick="admMessageA('${x.user_id}')">✉️ Message</button>
+          ${admProfsOk?(x.suspendu?`<button class="btn btn-sm btn-primary" style="background:#1D9E75;border-color:#1D9E75" onclick="admSuspendre('${x.user_id}',false)">▶️ Réactiver</button>`:`<button class="btn btn-sm btn-danger" onclick="admSuspendre('${x.user_id}',true)">⏸️ Suspendre</button>`):''}
+        </div>
+      </div></div>`;
+  }).join(''):'<div class="empty">Aucun professeur pour ce filtre</div>');
+}
+async function admMessageA(uid){
+  showTab('admin-msg');
+  await admChargerProfs();
+  document.getElementById('adm-dest-mode').value='choix';
+  admChoisis=new Set([uid]);admDestMode();admRenderProfs();
+  const s=document.getElementById('adm-sujet');s.focus();s.scrollIntoView({behavior:'smooth',block:'center'});
+}
+async function admSuspendre(uid,etat){
+  const p=admListe.find(x=>x.user_id===uid);if(!p)return;
+  const nom=(p.nom||'')+' — '+p.email;
+  const ok=etat?confirm('⏸️ Suspendre ce compte ?\n\n'+nom+'\n\nLe professeur ne pourra plus utiliser KOTO (même s\'il a payé) jusqu\'à ce que tu le réactives. Ses données sont conservées.')
+              :confirm('▶️ Réactiver ce compte ?\n\n'+nom+'\n\nIl retrouvera son accès normal selon son essai ou son abonnement.');
+  if(!ok)return;
+  const{error}=await sb.rpc('admin_suspendre',{p_user:uid,p_etat:etat});
+  if(error)return toast('Action impossible : '+error.message,6000);
+  toast(etat?'Compte suspendu ✓':'Compte réactivé ✓',4000);
+  renderAdminAbo();
+}
+// ----- Utilisation -----
+function admPerBoutons(){
+  const P=[[1,'Aujourd\'hui'],[7,'7 derniers jours'],[30,'30 derniers jours']];
+  document.getElementById('adm-per').innerHTML=P.map(p=>`<button class="btn btn-sm" style="${admPer===p[0]?'background:#0B4FBF;color:#fff;border-color:#0B4FBF':''}" onclick="admPer=${p[0]};admRenderUsage()">${p[1]}</button>`).join('');
+}
+function admLignesUsage(lignes,max,limite){
+  const mx=Math.max(1,...lignes.map(l=>l.part));
+  return lignes.slice(0,limite||lignes.length).map((l,i)=>`<div style="padding:6px 0;border-bottom:1px solid #f0f0eb;font-size:12px">
+    <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><span><span style="color:#aaa;font-weight:700;margin-right:6px">#${i+1}</span><strong>${resEsc(l.nom||l.email)}</strong></span><span><strong style="color:#0B4FBF">${String(l.part).replace('.',',')} %</strong> <span style="color:#888">· ${fmtMin(l.minutes)}${l.jours_actifs?' · '+l.jours_actifs+' j actif(s)':''}</span></span></div>
+    <div style="background:#eef2fa;border-radius:6px;height:8px;margin-top:4px;overflow:hidden"><div style="height:8px;width:${Math.max(l.part?2:0,l.part/mx*100)}%;background:linear-gradient(90deg,#0B4FBF,#4C8DF6);border-radius:6px"></div></div></div>`).join('');
+}
+async function admRenderUsageTop(){
+  const el=document.getElementById('adm-usage-top');if(!el)return;
+  const{data:d,error}=await sb.rpc('admin_usage',{p_jours:1});
+  if(error||!d){el.innerHTML='<div class="empty">Statistiques d\'utilisation indisponibles<br><span style="font-size:11px">Lance le script admin_gestion.sql dans Supabase.</span></div>';return;}
+  el.innerHTML=d.total?`<div style="font-size:12px;color:#555;margin-bottom:4px">${d.actifs} professeur(s) actif(s) sur ${d.profs} · ${fmtMin(d.total)} d'utilisation au total</div>`+admLignesUsage(d.lignes.filter(l=>l.minutes>0),0,5):'<div class="empty">Personne n\'a encore utilisé l\'application aujourd\'hui</div>';
+}
+async function admRenderUsage(){
+  admPerBoutons();
+  const el=document.getElementById('adm-usage');
+  const{data:d,error}=await sb.rpc('admin_usage',{p_jours:admPer});
+  if(error||!d){el.innerHTML='<div class="empty">Statistiques indisponibles'+(error?' : '+resEsc(error.message):'')+'<br><span style="font-size:11px">Lance une fois le script admin_gestion.sql dans Supabase.</span></div>';return;}
+  const tuile=(v,l)=>`<div style="background:#fff;border:1px solid #e5e5e0;border-radius:9px;padding:9px;text-align:center"><div style="font-size:19px;font-weight:700;color:#0B4FBF">${v}</div><div style="font-size:11px;color:#888">${l}</div></div>`;
+  const moy=d.actifs?d.total/d.actifs:0;
+  const mx=Math.max(1,...(d.serie||[]).map(x=>x.minutes));
+  const barres=(d.serie||[]).map(x=>`<div title="${new Date(x.jour+'T12:00:00').toLocaleDateString('fr-FR')} : ${fmtMin(x.minutes)} · ${x.actifs} actif(s)" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:80px"><div style="font-size:8px;color:#888">${x.actifs||''}</div><div style="width:70%;background:#4C8DF6;border-radius:3px 3px 0 0;height:${Math.max(2,x.minutes/mx*56)}px;opacity:${x.minutes?1:.25}"></div><div style="font-size:8px;color:#aaa;margin-top:2px">${new Date(x.jour+'T12:00:00').getDate()}</div></div>`).join('');
+  el.innerHTML=`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-bottom:12px">${tuile(d.actifs+' / '+d.profs,'Professeurs actifs')}${tuile(fmtMin(d.total),'Temps total')}${tuile(fmtMin(moy),'Moyenne par actif')}</div>
+    <div style="font-size:12px;font-weight:700;color:#555;margin:4px 0">Part de chaque professeur dans l'utilisation (100 % = tous les professeurs ensemble)</div>
+    ${d.total?admLignesUsage(d.lignes):'<div class="empty">Aucune utilisation enregistrée sur cette période</div>'}
+    <div style="font-size:12px;font-weight:700;color:#555;margin:14px 0 4px">Utilisation des 14 derniers jours <span style="font-weight:400;color:#888">(le petit chiffre = professeurs actifs)</span></div>
+    <div style="display:flex;gap:2px;align-items:flex-end;border-bottom:1px solid #eee;padding-bottom:2px">${barres}</div>
+    <div style="font-size:11px;color:#888;margin-top:10px;line-height:1.5">Une minute = une minute pendant laquelle le professeur a utilisé l'application (touches, saisies). Les chiffres sont comptés à partir de la mise en place de ce suivi.</div>`;
+}
+// ----- Suivi d'activité du professeur (au plus 1 signal par minute) -----
+let actDernier=0,actOk=true;
+function trackActivite(){
+  try{
+    if(!actOk||typeof sb==='undefined'||!currentUser||(aboInfo&&aboInfo.admin)||!navigator.onLine)return;
+    const n=Date.now();if(n-actDernier<60000)return;actDernier=n;
+    const r=sb.rpc('log_activite');
+    if(r&&r.then)r.then(x=>{if(x&&x.error&&/log_activite|function|schema cache/i.test(x.error.message||''))actOk=false;},()=>{});
+  }catch(e){}
+}
+['click','keydown','touchstart'].forEach(ev=>document.addEventListener(ev,trackActivite,{passive:true,capture:true}));
 async function adminValider(id){const{error}=await sb.rpc('valider_paiement',{p_id:id});if(error)return toast('Erreur : '+error.message);toast('Paiement validé ✓');renderAdminAbo();}
 async function adminRejeter(id){if(!confirm('Refuser ce paiement ?'))return;const{error}=await sb.rpc('rejeter_paiement',{p_id:id});if(error)return toast('Erreur : '+error.message);renderAdminAbo();}
 async function adminAjouterMois(uid){
